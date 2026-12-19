@@ -15,9 +15,8 @@ restore_auth() {
     "https://api.github.com/gists/$GIST_ID" \
     | node -e "const d = JSON.parse(require('fs').readFileSync(0,'utf8')); console.log((d.files && d.files['$GIST_FILE'] && d.files['$GIST_FILE'].content) || '');" 2>/dev/null || true)
 
-  if [ -n "$CONTENT" ]; then
-    echo "$CONTENT" | base64 -d | tar -xz -C /data
-    echo "[sync] Restore complete."
+  if [ -n "$CONTENT" ] && [ "$CONTENT" != "init" ]; then
+    echo "$CONTENT" | base64 -d | tar -xz -C /data && echo "[sync] Restore complete." || echo "[sync] Could not extract backup (starting fresh)."
   else
     echo "[sync] No backup found in Gist yet (starting fresh)."
   fi
