@@ -29,20 +29,27 @@ backup_auth() {
   if [ -z "$(ls -A "$AUTH_DIR" 2>/dev/null)" ]; then
     return 0
   fi
-  B64=$(tar -cz -C /data auth | base64 -w 0)
-  HASH=$(printf '%s' "$B64" | sha256sum | awk '{print $1}')
+  B64_FILE="/tmp/auth.tar.gz.b64"
+  PAYLOAD_FILE="/tmp/gist-payload.json"
+  tar -cz -C /data auth | base64 -w 0 > "$B64_FILE"
+  HASH=$(sha256sum "$B64_FILE" | awk '{print $1}')
   if [ "$HASH" = "$LAST_HASH" ]; then
+    rm -f "$B64_FILE"
     return 0
   fi
   LAST_HASH="$HASH"
-  PAYLOAD=$(printf '{"files":{"%s":{"content":"%s"}}}' "$GIST_FILE" "$B64")
-  curl -sf -X PATCH \
+  node -e "const fs = require('fs'); const b64 = fs.readFileSync('$B64_FILE', 'utf8'); fs.writeFileSync('$PAYLOAD_FILE', JSON.stringify({ files: { '$GIST_FILE': { content: b64 } } }));"
+  if curl -sf -X PATCH \
     -H "Authorization: Bearer $GIST_TOKEN" \
     -H "Content-Type: application/json" \
-    -d "$PAYLOAD" \
-    "https://api.github.com/gists/$GIST_ID" > /dev/null \
-    && echo "[sync] Backed up /data/auth to Gist." \
-    || echo "[sync] Backup failed (will retry)."
+    --data-binary "@$PAYLOAD_FILE" \
+    "https://api.github.com/gists/$GIST_ID" > /dev/null; then
+    echo "[sync] Backed up /data/auth to Gist."
+  else
+    echo "[sync] Backup failed (will retry)."
+    LAST_HASH=""
+  fi
+  rm -f "$B64_FILE" "$PAYLOAD_FILE"
 }
 
 # 1. Restore before starting AIStudio2API
